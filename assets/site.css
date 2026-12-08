@@ -1,6 +1,6 @@
 /* Mehras Sports — site styles */
 :root{
-  --red:#c0272d; --red-deep:#8f1b20; --ink:#1a1a1a; --steel:#5d636b; --line:#e3e5e8;
+  --red:#c0272d; --red-deep:#8f1b20; --gold:#d4a843; --ink:#1a1a1a; --steel:#5d636b; --line:#e3e5e8;
   --mist:#f2f3f5; --paper:#fff; --gold:#b8892b;
   --head:'Oswald',system-ui,sans-serif; --body:'Source Sans 3',system-ui,sans-serif;
   --wrap:1240px; --r:6px;
@@ -522,3 +522,35 @@ dialog.lightbox{border:0;border-radius:10px;width:min(1200px,94vw);max-height:92
 .buybox .custom legend{font-weight:700;padding:0 4px}
 .buybox .custom label{display:flex;gap:8px;align-items:center;margin:5px 0;font-size:15px;cursor:pointer}
 .buybox .customnote{font-size:13.5px;color:#565959;margin:6px 0 0}
+
+/* ---------- colour pass: studio hero, gold accent, quieter card buttons, custom band ---------- */
+.hero{background:radial-gradient(52% 62% at 74% 52%,rgba(192,39,45,.62),rgba(192,39,45,.18) 45%,rgba(192,39,45,0) 72%),linear-gradient(180deg,#1d1d1d,#121212);position:relative}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--red),var(--gold))}
+.hero-shot{background:none;border-radius:0;aspect-ratio:auto}
+.hero-shot img{width:100%;max-width:560px;filter:drop-shadow(0 34px 30px rgba(0,0,0,.55)) drop-shadow(0 0 60px rgba(192,39,45,.35))}
+.hero .facts dt{color:var(--gold)}
+.hero .tag{left:auto;right:4%;bottom:2%}
+.card .add{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px #c3c7cc}
+.card .add:hover{background:#fff;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+.card .add[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:none}
+.steps li::before{background:var(--gold);color:var(--ink)}
+.sec.dark{border-top:4px solid var(--gold)}
+.logoband{background:var(--red);color:#fff;overflow:hidden}
+.logo-in{display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center;padding-top:56px;padding-bottom:56px}
+.logoband h2{color:#fff;margin:0 0 10px}
+.logoband p{color:#fde3e4;max-width:46ch;font-size:1.1rem}
+.logoband .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.logoband .btn.ghost{background:transparent;border-color:#fff;color:#fff}
+.logoband .btn.ghost:hover{background:#fff;color:var(--red)}
+.logoband .btn.light:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+.logoband img{width:100%;max-width:420px;justify-self:center;transform:rotate(-6deg);filter:drop-shadow(0 26px 24px rgba(0,0,0,.35))}
+@media (max-width:860px){
+  .hero .wrap{grid-template-columns:1fr;gap:8px;padding-top:24px;padding-bottom:40px}
+  .hero .wrap>div:first-child{position:relative;z-index:1}
+  .hero-shot{order:-1;justify-self:center;width:78%;max-width:340px;margin-bottom:10px}
+  .hero-shot img{filter:drop-shadow(0 16px 14px rgba(0,0,0,.5))}
+  .hero{background:radial-gradient(70% 34% at 50% 20%,rgba(192,39,45,.6),rgba(192,39,45,0) 75%),linear-gradient(180deg,#1d1d1d,#121212)}
+  .hero .tag{display:none}
+  .logo-in{grid-template-columns:1fr;padding-top:40px;padding-bottom:44px}
+  .logoband img{order:-1;max-width:260px}
+}
