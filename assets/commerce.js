@@ -24,7 +24,8 @@
   function conv(usd, cur) { var d = dec(cur), f = Math.pow(10, d); return Math.round(usd * rate(cur) * f) / f; }
   function fmt(usd, cur) {
     cur = cur || loc.currency; var v = conv(usd, cur);
-    try { return new Intl.NumberFormat(navigator.language || 'en', { style: 'currency', currency: cur, minimumFractionDigits: dec(cur), maximumFractionDigits: dec(cur) }).format(v); }
+    // US dollars always show as "$39.99" (some languages would write "US$39.99")
+    try { return new Intl.NumberFormat(navigator.language || 'en', { style: 'currency', currency: cur, currencyDisplay: cur === 'USD' ? 'narrowSymbol' : 'symbol', minimumFractionDigits: dec(cur), maximumFractionDigits: dec(cur) }).format(v); }
     catch (e) { return cur + ' ' + v.toFixed(dec(cur)); }
   }
   function chargeCur() { return D.paypal.indexOf(loc.currency) >= 0 ? loc.currency : 'USD'; }
@@ -80,7 +81,7 @@
       b.addEventListener('click', function () {
         var d = b.dataset, mats = D.materialPrices[d.cat];
         addItem({ slug: d.slug, name: d.name, code: d.code, img: d.img, cat: d.cat, material: mats ? Object.keys(mats).sort(function (a, c) { return mats[a] - mats[c]; })[0] : '', qty: 1 });
-        b.textContent = 'Added'; toast('Added to your cart. <a href="' + root + 'cart.html">Go to cart</a>');
+        b.textContent = 'Added'; toast('Added to your cart. <a href="' + root + 'cart">Go to cart</a>');
       });
     });
   }
@@ -142,7 +143,7 @@
       b.addEventListener('click', function () {
         var size = document.querySelector('input[name=size]:checked'), col = document.querySelector('input[name=colour]:checked');
         addItem({ slug: pd.slug, name: pd.name, code: pd.code, img: pd.img, cat: pd.cat, material: matNow(), size: size ? size.value : '', colour: col ? col.value : '', custom: customNow(), qty: qtyNow(), note: document.querySelector('[data-note]').value.trim() });
-        if (b.dataset.buy === 'now') location.href = '../cart.html'; else toast('Added to your cart. <a href="../cart.html">Go to cart</a>');
+        if (b.dataset.buy === 'now') location.href = '../cart'; else toast('Added to your cart. <a href="../cart">Go to cart</a>');
       });
     });
     // gallery, zoom and full view
@@ -168,6 +169,69 @@
     document.querySelector('.fullview').addEventListener('click', function () { openLb(cur); });
     stage.addEventListener('click', function () { openLb(cur); });
     lb.querySelectorAll('[data-lb]').forEach(function (b) { b.addEventListener('click', function () { lbi.src = srcs[+b.dataset.lb]; }); });
+    // colour preview: repaint the main photo in the browser using the product's colour map
+    var rcBox = document.querySelector('[data-recolour]');
+    if (rcBox && pd.rc) {
+      var PAL = { Red: [196, 30, 40], Blue: [28, 78, 205], Navy: [24, 36, 84], Black: [22, 22, 24], Gold: [206, 164, 62], Green: [0, 135, 72], Pink: [228, 88, 158], White: [240, 240, 240] };
+      var orig = srcs[0], thumb0 = thumbs[0] && thumbs[0].querySelector('img'), done = {}, prep = null;
+      var note = rcBox.querySelector('[data-rc-note]'), badge = document.querySelector('[data-rc-badge]');
+      var LIN = []; for (var q = 0; q < 256; q++) { var c = q / 255; LIN[q] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+      function f(t) { return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; }
+      function lab(r, g, b) {
+        r = LIN[r]; g = LIN[g]; b = LIN[b];
+        var x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047, y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b, z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+        var fx = f(x), fy = f(y), fz = f(z); return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+      }
+      function finv(t) { var t3 = t * t * t; return t3 > 0.008856 ? t3 : (t - 16 / 116) / 7.787; }
+      function gam(c) { c = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; return c < 0 ? 0 : c > 1 ? 255 : c * 255; }
+      function rgb(L, a, b) {
+        var fy = (L + 16) / 116, x = finv(a / 500 + fy) * 0.95047, y = finv(fy), z = finv(fy - b / 200) * 1.08883;
+        return [gam(3.2404542 * x - 1.5371385 * y - 0.4985314 * z), gam(-0.9692660 * x + 1.8760108 * y + 0.0415560 * z), gam(0.0556434 * x - 0.2040259 * y + 1.0572252 * z)];
+      }
+      function img(u) { return new Promise(function (ok, bad) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = bad; i.src = u; }); }
+      function pixels(i) { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; var x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height); }
+      function load() {
+        return prep || (prep = Promise.all([img(orig), img(root + 'images/p/' + pd.slug + '-cmap.webp')]).then(function (r) { return { src: pixels(r[0]), map: pixels(r[1]) }; }));
+      }
+      function paintColour(name) {
+        if (done[name]) return Promise.resolve(done[name]);
+        return load().then(function (d) {
+          var s = d.src.data, m = d.map.data, out = new ImageData(new Uint8ClampedArray(s), d.src.width, d.src.height), o = out.data;
+          var t = PAL[name], T = lab(t[0], t[1], t[2]), Lr = pd.rc.L, ua = pd.rc.u[0], ub = pd.rc.u[1];
+          var tc = Math.hypot(T[1], T[2]), va = tc > 8 ? T[1] / tc : 0, vb = tc > 8 ? T[2] / tc : 0, keep = tc > 8 ? 1 : 0.15;
+          for (var k = 0; k < s.length; k += 4) {
+            var w = m[k] / 255, bw = m[k + 1] / 255; if (w <= 0.004 && bw <= 0.004) continue;
+            var c = lab(s[k], s[k + 1], s[k + 2]);
+            // 1) leftover tint of the source colour (edges, printed patterns): turn it to the new colour, keep lightness
+            var r = c[1] * ua + c[2] * ub; r = r > 0 ? r : 0;
+            var ha = c[1] - r * ua + r * va * keep, hb = c[2] - r * ub + r * vb * keep, hL = c[0];
+            if (name === 'Black' && r > 0) hL = c[0] * (1 - Math.min(1, r / 40) * 0.6);
+            // 2) the main coloured surface: full repaint with the source shading
+            var dL = c[0] - Lr, Ln = T[0] + dL;
+            if (name === 'Black') Ln = T[0] + dL * 0.55 + Math.max(dL, 0) * 0.35;
+            else if (name === 'White') Ln = Math.min(100, 94 + dL * 0.45);
+            Ln = Math.max(0, Math.min(100, Ln));
+            var L2 = hL * (1 - w) + Ln * w, A2 = ha * (1 - w) + T[1] * w, B2 = hb * (1 - w) + T[2] * w;
+            var bb = Math.max(bw, w), n = rgb(L2, A2, B2);
+            o[k] = s[k] * (1 - bb) + n[0] * bb; o[k + 1] = s[k + 1] * (1 - bb) + n[1] * bb; o[k + 2] = s[k + 2] * (1 - bb) + n[2] * bb;
+          }
+          var cv = document.createElement('canvas'); cv.width = out.width; cv.height = out.height; cv.getContext('2d').putImageData(out, 0, 0);
+          return new Promise(function (ok) { cv.toBlob(function (b) { ok(done[name] = URL.createObjectURL(b)); }, 'image/webp', 0.9); });
+        });
+      }
+      function setPreview(name) {
+        var on = name && name !== pd.rc.src;
+        note.hidden = !on; if (badge) badge.hidden = !on;
+        if (!on) { srcs[0] = orig; if (thumb0) thumb0.src = orig; show(0); return; }
+        rcBox.classList.add('busy');
+        paintColour(name).then(function (u) {
+          var now = rcBox.querySelector('input[name=colour]:checked'); rcBox.classList.remove('busy');
+          if (!now || now.dataset.rc !== name) return;
+          srcs[0] = u; if (thumb0) thumb0.src = u; show(0);
+        }).catch(function () { rcBox.classList.remove('busy'); note.hidden = true; if (badge) badge.hidden = true; });
+      }
+      rcBox.querySelectorAll('input[name=colour]').forEach(function (i) { i.addEventListener('change', function () { setPreview(i.dataset.rc || ''); }); });
+    }
     // frequently bought together
     var fbt = document.querySelector('.fbt');
     function fbtTotal() { var s = 0; fbt.querySelectorAll('[data-fbt]:checked').forEach(function (c) { s += +c.dataset.price; }); fbt.querySelector('[data-fbt-total]').textContent = fmt(s); }
@@ -178,7 +242,7 @@
           var d = c.dataset, mats = D.materialPrices[d.cat];
           addItem({ slug: d.slug, name: d.name, code: d.code, img: d.img, cat: d.cat, material: mats ? Object.keys(mats).sort(function (a, b) { return mats[a] - mats[b]; })[0] : '', qty: 1 });
         });
-        toast('Added to your cart. <a href="../cart.html">Go to cart</a>');
+        toast('Added to your cart. <a href="../cart">Go to cart</a>');
       });
     }
   }
@@ -208,7 +272,7 @@
     } else {
       cl.innerHTML = l.map(function (i, k) {
         var u = unitPrice(i.cat, i.material, +i.qty), opts = [i.material, i.size, i.colour, i.custom ? 'Custom logo, name or colours' : ''].filter(Boolean).join(' · ');
-        return '<div class="citem"><img src="' + root + esc(i.img) + '" alt="" width="110" height="110"><div><a href="' + root + 'products/' + esc(i.slug) + '.html"><b>' + esc(i.name) + '</b></a>' +
+        return '<div class="citem"><img src="' + root + esc(i.img) + '" alt="" width="110" height="110"><div><a href="' + root + 'products/' + esc(i.slug) + '"><b>' + esc(i.name) + '</b></a>' +
           (opts ? '<p class="note">' + esc(opts) + '</p>' : '') + (i.note ? '<p class="note">' + esc(i.note) + '</p>' : '') +
           '<p class="note">' + fmt(u) + ' each' + (tierRate(+i.qty) ? ' (' + Math.round(tierRate(+i.qty) * 100) + '% off for ' + i.qty + '+)' : '') + '</p>' +
           '<div class="crow"><label>Qty <input type="number" min="1" value="' + (+i.qty) + '" data-k="' + k + '"></label><button type="button" class="link" data-rm="' + k + '">Delete</button></div></div><b class="lt">' + fmt(u * i.qty) + '</b></div>';

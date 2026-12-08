@@ -18,7 +18,7 @@
     var l = load(), f = l.find(function (i) { return i.slug === item.slug; });
     if (f) { f.qty = qty || f.qty; if (note) f.note = note; } else { l.push({ slug: item.slug, name: item.name, code: item.code, img: item.img, qty: qty || '', note: note || '' }); }
     save(l);
-    toast('Added to your quote list. <a href="' + root + 'quote.html">View list</a>');
+    toast('Added to your quote list. <a href="' + root + 'quote">View list</a>');
   }
   function inList(slug) { return load().some(function (i) { return i.slug === slug; }); }
 

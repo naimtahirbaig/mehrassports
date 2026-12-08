@@ -554,3 +554,9 @@ dialog.lightbox{border:0;border-radius:10px;width:min(1200px,94vw);max-height:92
   .logo-in{grid-template-columns:1fr;padding-top:40px;padding-bottom:44px}
   .logoband img{order:-1;max-width:260px}
 }
+
+/* colour preview */
+.stage{position:relative}
+.rcbadge{position:absolute;left:10px;top:10px;z-index:2;background:var(--ink);color:#fff;font:600 13px var(--body);padding:4px 10px;border-radius:20px;pointer-events:none}
+.rcnote{margin:8px 0 0;font-size:14px;color:#565959;background:#fff8e6;border:1px solid #f0d9a0;border-radius:6px;padding:8px 10px}
+[data-recolour].busy .boxes{opacity:.6;cursor:progress}

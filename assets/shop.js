@@ -33,8 +33,8 @@
           .sort(function (a, b) { return score(b, q) - score(a, q); }).slice(0, 7);
         var cats = {};
         d.forEach(function (p) { if (norm(p.cn).indexOf(norm(q)) >= 0) cats[p.cs] = p.cn; });
-        var html = Object.keys(cats).slice(0, 3).map(function (s) { return '<a href="' + root + s + '.html"><b>' + esc(cats[s]) + '</b> <span>category</span></a>'; }).join('');
-        html += hits.map(function (p) { return '<a href="' + root + 'products/' + p.s + '.html"><img src="' + root + 'images/p/' + p.s + '-480.webp" alt="" width="36" height="36">' + esc(p.n) + '</a>'; }).join('');
+        var html = Object.keys(cats).slice(0, 3).map(function (s) { return '<a href="' + root + s + '"><b>' + esc(cats[s]) + '</b> <span>category</span></a>'; }).join('');
+        html += hits.map(function (p) { return '<a href="' + root + 'products/' + p.s + '"><img src="' + root + 'images/p/' + p.s + '-480.webp" alt="" width="36" height="36">' + esc(p.n) + '</a>'; }).join('');
         box.innerHTML = html || '<p>No matches. Press Enter to search everything.</p>';
         box.hidden = false;
       });
@@ -61,8 +61,8 @@
     var pr = priceOf(p.cs);
     var dots = p.col.map(function (c) { return '<i class="dot c-' + c.toLowerCase() + '" title="' + c + '"></i>'; }).join('');
     return '<article class="card" data-cat="' + p.cs + '" data-colours="' + p.col.join(',') + '" data-code="' + (p.k ? 1 : 0) + '" data-name="' + esc(p.n) + '" data-order="' + p.o + '" data-price="' + pr + '">' +
-      '<a class="pic" href="' + root + 'products/' + p.s + '.html"><img src="' + root + 'images/p/' + p.s + '-480.webp" alt="' + esc(p.n) + '" width="480" height="480" loading="lazy"></a>' +
-      '<div class="info"><h3><a href="' + root + 'products/' + p.s + '.html">' + esc(p.n) + '</a></h3>' +
+      '<a class="pic" href="' + root + 'products/' + p.s + '"><img src="' + root + 'images/p/' + p.s + '-480.webp" alt="' + esc(p.n) + '" width="480" height="480" loading="lazy"></a>' +
+      '<div class="info"><h3><a href="' + root + 'products/' + p.s + '">' + esc(p.n) + '</a></h3>' +
       '<p class="cat">' + esc(p.cn) + '</p>' + (dots ? '<p class="dots">' + dots + '</p>' : '') +
       '<p class="price"><span data-usd="' + pr + '">$' + pr.toFixed(2) + '</span></p><p class="tier">11+ pcs: <span data-usd="' + (Math.round(pr * 85) / 100) + '"></span> each</p>' +
       '<p class="perk">Custom logo and colours</p>' +
@@ -153,7 +153,7 @@
     var items = seen().filter(function (x) { return x.s !== cur; }).slice(0, 8);
     if (items.length) {
       strip.hidden = false;
-      strip.querySelector('.row').innerHTML = items.map(function (x) { return '<a href="' + root + 'products/' + x.s + '.html"><img src="' + root + 'images/p/' + x.s + '-480.webp" alt="" width="140" height="140" loading="lazy"><span>' + esc(x.n) + '</span></a>'; }).join('');
+      strip.querySelector('.row').innerHTML = items.map(function (x) { return '<a href="' + root + 'products/' + x.s + '"><img src="' + root + 'images/p/' + x.s + '-480.webp" alt="" width="140" height="140" loading="lazy"><span>' + esc(x.n) + '</span></a>'; }).join('');
     }
   }
 
