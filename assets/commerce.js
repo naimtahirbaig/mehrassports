@@ -225,17 +225,19 @@
     note.textContent = cc !== loc.currency ? 'You pay in ' + cc + ' (' + fmt(t.items + (t.method === 'dhl' ? t.ship || 0 : 0), cc) + '). Prices in ' + loc.currency + ' are approximate.' : '';
     renderButtons();
   }
-  var sdkFor = null, sdkLoading = null, btnKey = '';
+  // One PayPal SDK per currency, each in its own namespace: reloading a single SDK with a new currency is not supported.
+  var sdks = {}, btnKey = '';
   function loadSdk(cur) {
-    if (sdkFor === cur && window.paypal) return Promise.resolve();
-    if (sdkLoading && sdkFor === cur) return sdkLoading;
-    document.querySelectorAll('script[data-pp]').forEach(function (s) { s.remove(); }); delete window.paypal; sdkFor = cur;
-    sdkLoading = new Promise(function (ok, bad) {
-      var s = document.createElement('script'); s.dataset.pp = '1';
+    if (sdks[cur]) return sdks[cur];
+    sdks[cur] = new Promise(function (ok, bad) {
+      var ns = 'paypal_' + cur, s = document.createElement('script');
+      s.setAttribute('data-namespace', ns);
       s.src = 'https://www.paypal.com/sdk/js?client-id=' + D.clientId + '&currency=' + cur + '&intent=capture&components=buttons&enable-funding=card&disable-funding=paylater,venmo';
-      s.onload = ok; s.onerror = bad; document.head.appendChild(s);
+      s.onload = function () { window[ns] ? ok(window[ns]) : bad(); };
+      s.onerror = function () { delete sdks[cur]; bad(); };
+      document.head.appendChild(s);
     });
-    return sdkLoading;
+    return sdks[cur];
   }
   function orderBody() {
     var cc = chargeCur(), t = totals(), l = cart(), items = [], sum = 0;
@@ -256,7 +258,10 @@
     if (!l.length) { a.innerHTML = b.innerHTML = ''; btnKey = ''; return; }
     var key = chargeCur(); if (key === btnKey && a.children.length) return; btnKey = key;
     a.innerHTML = b.innerHTML = '';
-    loadSdk(key).then(function () {
+    loadSdk(key).then(function (paypal) {
+      if (key !== btnKey) return;
+      if (/could not load/.test(msg.textContent)) msg.textContent = '';
+      a.innerHTML = b.innerHTML = '';
       [['PAYPAL', a], ['CARD', b]].forEach(function (f) {
         var btn = paypal.Buttons({
           fundingSource: paypal.FUNDING[f[0]], style: { layout: 'vertical', shape: 'pill', label: f[0] === 'PAYPAL' ? 'pay' : undefined },
