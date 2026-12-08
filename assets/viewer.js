@@ -2,7 +2,12 @@
 (function () {
   var C = JSON.parse(document.getElementById('cvdata').textContent);
   var root = document.documentElement.getAttribute('data-root') || '';
-  var base = root + 'images/catalogue/' + C.slug + '/';
+  // translations: window.MEHRAS_T holds this page's language; English is the fallback
+  var LANG = document.documentElement.lang || 'en';
+  window.T = window.T || function (s) { var a = arguments, d = window.MEHRAS_T || {}, r = d[s] || s; return r.replace(/\{(\d+)\}/g, function (m, i) { var v = a[+i + 1]; return v == null ? '' : v; }); };
+  var T = window.T;
+  var aroot = document.documentElement.getAttribute('data-aroot') || document.documentElement.getAttribute('data-root') || '';
+  var base = aroot + 'images/catalogue/' + C.slug + '/';
   var book = document.querySelector('[data-cv-book]'), L = book.querySelector('.left img'), R = book.querySelector('.right img');
   var count = document.querySelector('[data-cv-count]'), slider = document.querySelector('[data-cv-slider]');
   var thumbs = [].slice.call(document.querySelectorAll('[data-cv-thumbs] button'));
@@ -24,11 +29,11 @@
   function set(img, p) {
     var pg = img.parentNode;
     if (!p) { pg.classList.add('blank'); img.removeAttribute('src'); img.alt = ''; return; }
-    pg.classList.remove('blank'); if (img.getAttribute('src') !== src(p)) img.src = src(p); img.alt = C.name + ' catalogue, page ' + p; pg.dataset.p = p;
+    pg.classList.remove('blank'); if (img.getAttribute('src') !== src(p)) img.src = src(p); img.alt = T('{0} catalogue, page {1}', C.name, p); pg.dataset.p = p;
   }
   function label() {
     var s = spread(cur).filter(Boolean);
-    count.textContent = (s.length > 1 ? 'Pages ' + s[0] + '–' + s[1] : 'Page ' + s[0]) + ' of ' + C.n;
+    count.textContent = s.length > 1 ? T('Pages {0}–{1} of {2}', s[0], s[1], C.n) : T('Page {0} of {1}', s[0], C.n);
     slider.value = s[0];
     thumbs.forEach(function (t) { var on = s.indexOf(+t.dataset.p) >= 0; t.classList.toggle('on', on); if (on && s[0] === +t.dataset.p) t.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduce ? 'auto' : 'smooth' }); });
     document.querySelector('[data-cv-prev]').disabled = s[0] <= 1;

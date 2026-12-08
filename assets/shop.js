@@ -1,16 +1,21 @@
 /* Mehras Sports shop: search, filters, sorting, paging, recently viewed. */
 (function () {
   var root = document.documentElement.getAttribute('data-root') || '';
+  // translations: window.MEHRAS_T holds this page's language; English is the fallback
+  var LANG = document.documentElement.lang || 'en';
+  window.T = window.T || function (s) { var a = arguments, d = window.MEHRAS_T || {}, r = d[s] || s; return r.replace(/\{(\d+)\}/g, function (m, i) { var v = a[+i + 1]; return v == null ? '' : v; }); };
+  var T = window.T;
+  var aroot = document.documentElement.getAttribute('data-aroot') || document.documentElement.getAttribute('data-root') || '';
   function iv(s) { var m = window.MEHRAS_IV; return m && m[s] ? '?v=' + m[s] : ''; }
   var PER = 48, index = null;
   function getIndex(cb) {
     if (index) return cb(index);
-    fetch(root + 'assets/products.json').then(function (r) { return r.json(); }).then(function (d) { index = d; cb(d); });
+    fetch(aroot + 'assets/products' + (LANG !== 'en' ? '-' + LANG.split('-')[0] : '') + '.json').then(function (r) { return r.json(); }).then(function (d) { index = d; cb(d); });
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }  // any language and script
   function score(p, q) {
-    var hay = norm(p.n + ' ' + p.cn + ' ' + p.gn + ' ' + (p.k || '') + ' ' + p.col.join(' ') + ' ' + (p.d || ''));
+    var hay = norm(p.n + ' ' + (p.ne || '') + ' ' + p.cn + ' ' + p.gn + ' ' + (p.k || '') + ' ' + p.col.join(' ') + ' ' + p.col.map(function (c) { return T(c); }).join(' ') + ' ' + (p.d || ''));
     var words = norm(q).split(' ').filter(Boolean), s = 0;
     for (var i = 0; i < words.length; i++) {
       var w = words[i].replace(/s$/, '');
@@ -34,9 +39,9 @@
           .sort(function (a, b) { return score(b, q) - score(a, q); }).slice(0, 7);
         var cats = {};
         d.forEach(function (p) { if (norm(p.cn).indexOf(norm(q)) >= 0) cats[p.cs] = p.cn; });
-        var html = Object.keys(cats).slice(0, 3).map(function (s) { return '<a href="' + root + s + '"><b>' + esc(cats[s]) + '</b> <span>category</span></a>'; }).join('');
-        html += hits.map(function (p) { return '<a href="' + root + 'products/' + p.s + '"><img src="' + root + 'images/p/' + p.s + '-480.webp' + iv(p.s) + '" alt="" width="36" height="36">' + esc(p.n) + '</a>'; }).join('');
-        box.innerHTML = html || '<p>No matches. Press Enter to search everything.</p>';
+        var html = Object.keys(cats).slice(0, 3).map(function (s) { return '<a href="' + root + s + '"><b>' + esc(cats[s]) + '</b> <span>' + T('Category') + '</span></a>'; }).join('');
+        html += hits.map(function (p) { return '<a href="' + root + 'products/' + p.s + '"><img src="' + aroot + 'images/p/' + p.s + '-480.webp' + iv(p.s) + '" alt="" width="36" height="36">' + esc(p.n) + '</a>'; }).join('');
+        box.innerHTML = html || '<p>' + T('No matches. Press Enter to search everything.') + '</p>';
         box.hidden = false;
       });
     });
@@ -60,14 +65,14 @@
   function priceOf(cat) { var M = window.MEHRAS || {}, m = (M.materialPrices || {})[cat]; return m ? Math.min.apply(null, Object.keys(m).map(function (k) { return m[k]; })) : (M.prices || {})[cat] || 0; }
   function cardHTML(p) {
     var pr = priceOf(p.cs);
-    var dots = p.col.map(function (c) { return '<i class="dot c-' + c.toLowerCase() + '" title="' + c + '"></i>'; }).join('');
+    var dots = p.col.map(function (c) { return '<i class="dot c-' + c.toLowerCase() + '" title="' + T(c) + '"></i>'; }).join('');
     return '<article class="card" data-cat="' + p.cs + '" data-colours="' + p.col.join(',') + '" data-code="' + (p.k ? 1 : 0) + '" data-name="' + esc(p.n) + '" data-order="' + p.o + '" data-price="' + pr + '">' +
-      '<a class="pic" href="' + root + 'products/' + p.s + '"><img src="' + root + 'images/p/' + p.s + '-480.webp' + iv(p.s) + '" alt="' + esc(p.n) + '" width="480" height="480" loading="lazy"></a>' +
+      '<a class="pic" href="' + root + 'products/' + p.s + '"><img src="' + aroot + 'images/p/' + p.s + '-480.webp' + iv(p.s) + '" alt="' + esc(p.n) + '" width="480" height="480" loading="lazy"></a>' +
       '<div class="info"><h3><a href="' + root + 'products/' + p.s + '">' + esc(p.n) + '</a></h3>' +
       '<p class="cat">' + esc(p.cn) + '</p>' + (dots ? '<p class="dots">' + dots + '</p>' : '') +
-      '<p class="price"><span data-usd="' + pr + '">$' + pr.toFixed(2) + '</span></p><p class="tier">11+ pcs: <span data-usd="' + (Math.round(pr * 85) / 100) + '"></span> each</p>' +
-      '<p class="perk">Custom logo and colours</p>' +
-      '<button class="add" type="button" data-add data-slug="' + p.s + '" data-name="' + esc(p.n) + '" data-code="' + (p.k || '') + '" data-cat="' + p.cs + '" data-img="images/p/' + p.s + '-480.webp' + iv(p.s) + '">Add to cart</button></div></article>';
+      '<p class="price"><span data-usd="' + pr + '">$' + pr.toFixed(2) + '</span></p><p class="tier">' + T('{0}+ pcs: <{1}>{2}</{3}> each', '11', 'span data-usd="' + (Math.round(pr * 85) / 100) + '"', '', 'span') + '</p>' +
+      '<p class="perk">' + T('Custom logo and colours') + '</p>' +
+      '<button class="add" type="button" data-add data-slug="' + p.s + '" data-name="' + esc(p.n) + '" data-code="' + (p.k || '') + '" data-cat="' + p.cs + '" data-img="images/p/' + p.s + '-480.webp' + iv(p.s) + '">' + T('Add to cart') + '</button></div></article>';
   }
   function setup() {
     var grid = results.querySelector('.grid'), cards = [].slice.call(grid.children);
@@ -97,18 +102,18 @@
       cards.forEach(function (c) { c.hidden = true; });
       list.forEach(function (c, i) { grid.appendChild(c); c.hidden = !(i >= (page - 1) * PER && i < page * PER); });
       var from = list.length ? (page - 1) * PER + 1 : 0, to = Math.min(page * PER, list.length);
-      countEl.innerHTML = list.length ? from + '–' + to + ' of ' + list.length + ' results' + (label ? ' for <b>' + esc(label) + '</b>' : '') : 'No results. Try fewer filters.';
+      countEl.innerHTML = list.length ? (label ? T('{0}–{1} of {2} results for {3}', from, to, list.length, '<b>' + esc(label) + '</b>') : T('{0}–{1} of {2} results', from, to, list.length)) : T('No results. Try fewer filters.');
       if (pager) {
         var h = '';
         if (pages > 1) {
-          h += '<button type="button" data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>Previous</button>';
+          h += '<button type="button" data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>' + T('Previous') + '</button>';
           for (var i = 1; i <= pages; i++) h += '<button type="button" data-p="' + i + '"' + (i === page ? ' aria-current="page"' : '') + '>' + i + '</button>';
-          h += '<button type="button" data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '>Next</button>';
+          h += '<button type="button" data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '>' + T('Next') + '</button>';
         }
         pager.innerHTML = h;
       }
       var chips = results.querySelector('.active-filters');
-      if (chips) chips.innerHTML = cats.concat(cols).length || coded ? '<button type="button" class="clear">Clear filters</button>' : '';
+      if (chips) chips.innerHTML = cats.concat(cols).length || coded ? '<button type="button" class="clear">' + T('Clear filters') + '</button>' : '';
     }
     if (side) side.addEventListener('change', function () { apply(); });
     if (sortSel) sortSel.addEventListener('change', function () { apply(); });
@@ -132,8 +137,8 @@
       hits.forEach(function (p) { cats[p.cs] = cats[p.cs] || [p.cn, 0]; cats[p.cs][1]++; p.col.forEach(function (c) { cols[c] = 1; }); });
       var side = document.querySelector('.filters');
       side.querySelector('[data-cats]').innerHTML = Object.keys(cats).map(function (s) { return '<label><input type="checkbox" name="cat" value="' + s + '"> ' + esc(cats[s][0]) + ' <span>(' + cats[s][1] + ')</span></label>'; }).join('');
-      side.querySelector('[data-cols]').innerHTML = Object.keys(cols).sort().map(function (c) { return '<label class="sw"><input type="checkbox" name="col" value="' + c + '"><i class="dot c-' + c.toLowerCase() + '"></i>' + c + '</label>'; }).join('');
-      document.title = (q ? q + ' | ' : '') + 'Search | Mehras Sports';
+      side.querySelector('[data-cols]').innerHTML = Object.keys(cols).sort().map(function (c) { return '<label class="sw"><input type="checkbox" name="col" value="' + c + '"><i class="dot c-' + c.toLowerCase() + '"></i>' + esc(T(c)) + '</label>'; }).join('');
+      document.title = (q ? q + ' | ' : '') + T('Search') + ' | Mehras Sports';
       setup();
       document.dispatchEvent(new Event('cards-ready'));
     });
@@ -154,7 +159,7 @@
     var items = seen().filter(function (x) { return x.s !== cur; }).slice(0, 8);
     if (items.length) {
       strip.hidden = false;
-      strip.querySelector('.row').innerHTML = items.map(function (x) { return '<a href="' + root + 'products/' + x.s + '"><img src="' + root + 'images/p/' + x.s + '-480.webp' + iv(x.s) + '" alt="" width="140" height="140" loading="lazy"><span>' + esc(x.n) + '</span></a>'; }).join('');
+      strip.querySelector('.row').innerHTML = items.map(function (x) { return '<a href="' + root + 'products/' + x.s + '"><img src="' + aroot + 'images/p/' + x.s + '-480.webp' + iv(x.s) + '" alt="" width="140" height="140" loading="lazy"><span>' + esc(x.n) + '</span></a>'; }).join('');
     }
   }
 

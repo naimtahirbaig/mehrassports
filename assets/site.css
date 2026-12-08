@@ -514,7 +514,7 @@ dialog.lightbox{border:0;border-radius:10px;width:min(1200px,94vw);max-height:92
 .sum .tot th,.sum .tot td{font:600 1.15rem var(--body);border-top:1px solid var(--line);padding-top:10px}
 .quoteform{margin-top:30px;border-top:1px solid var(--line);padding-top:20px}
 @media (max-width:1200px){.pd4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pd4 .buybox{grid-column:2}.zpane{display:none}.carousel .row{grid-auto-columns:calc((100% - 3*14px)/4)}}
-@media (max-width:900px){.cartgrid,.cols2,.lb{grid-template-columns:1fr}.summary{position:static}}
+@media (max-width:900px){.cartgrid,.cols2,.lb{grid-template-columns:minmax(0,1fr)}.summary{position:static}}
 @media (max-width:760px){.pd4{grid-template-columns:1fr}.pd4 .buybox{grid-column:auto}.gal{position:static;grid-template-columns:1fr}.thumbs{flex-direction:row;order:2;overflow-x:auto}.fullview{grid-column:auto}.carousel .row{grid-auto-columns:46%}.ptabs{top:108px}.citem{grid-template-columns:80px 1fr}.citem img{width:80px;height:80px}.citem .lt{grid-column:2}}
 
 /* customisation choice */
@@ -672,3 +672,59 @@ body.cv{grid-template-columns:minmax(0,1fr)}.cv-top,.cv-stage,.cv-strip{min-widt
 
 @media (max-width:860px){.brand img{width:50px;height:50px}}
 footer .brand img{width:84px;height:84px}
+
+/* ---------- languages ---------- */
+.langs{position:relative}
+.langs summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
+.langs summary::-webkit-details-marker{display:none}
+.langs summary span::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 7px;border:solid #a9adb3;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.langs summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:3px}
+.langmenu{position:absolute;top:calc(100% + 12px);right:-10px;z-index:80;margin:0;padding:6px;list-style:none;background:#fff;border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.28);min-width:180px;columns:2;column-gap:4px}
+.langmenu::before{content:"";position:absolute;top:-6px;right:28px;width:12px;height:12px;background:#fff;transform:rotate(45deg)}
+.langmenu li{break-inside:avoid}
+.langmenu a{display:block;padding:7px 12px;border-radius:6px;color:var(--ink);text-decoration:none;font:500 15px var(--body);white-space:nowrap}
+.langmenu a:hover,.langmenu a:focus{background:var(--mist)}
+.langmenu a[aria-current]{color:var(--red);font-weight:700}
+.langbar{background:var(--gold);color:#1a1a1a;font:500 15px var(--body)}
+.langbar .wrap{display:flex;align-items:center;justify-content:center;gap:14px;padding-top:8px;padding-bottom:8px;flex-wrap:wrap}
+.langbar a{color:#1a1a1a;font-weight:700}
+.langbar button{background:none;border:0;font-size:22px;line-height:1;cursor:pointer;color:#1a1a1a;padding:0 6px}
+@media (max-width:760px){
+  .langs summary small{display:none}
+  .langs summary{font-size:13.5px}
+  .langmenu{right:-60px}
+  .langmenu::before{right:78px}
+}
+/* scripts that Oswald and Source Sans do not cover */
+html[lang=ar]{--head:'Noto Sans Arabic',system-ui,sans-serif;--body:'Noto Sans Arabic',system-ui,sans-serif}
+html[lang=he]{--head:'Noto Sans Hebrew',system-ui,sans-serif;--body:'Noto Sans Hebrew',system-ui,sans-serif}
+html[lang=ja]{--head:'Noto Sans JP',system-ui,sans-serif;--body:'Noto Sans JP',system-ui,sans-serif}
+html[lang=zh-Hans]{--head:'Noto Sans SC',system-ui,sans-serif;--body:'Noto Sans SC',system-ui,sans-serif}
+html[lang=ar] h1,html[lang=ar] h2,html[lang=ar] h3,html[lang=ja] h1,html[lang=ja] h2,html[lang=zh-Hans] h1,html[lang=zh-Hans] h2{letter-spacing:0}
+/* right-to-left */
+[dir=rtl] .langmenu{right:auto;left:-10px}
+[dir=rtl] .langmenu::before{right:auto;left:28px}
+[dir=rtl] .langs summary span::after{margin:0 7px 3px 0}
+[dir=rtl] .search select{border-radius:0 7px 7px 0;padding:0 12px 0 8px}
+[dir=rtl] .search button{border-radius:7px 0 0 7px}
+[dir=rtl] .search button svg{transform:scaleX(-1)}
+[dir=rtl] .steps li::before{left:auto;right:0}
+[dir=rtl] .rcbadge{left:auto;right:10px}
+[dir=rtl] .card .add{align-self:flex-end}
+[dir=rtl] input[type=email],[dir=rtl] input[type=tel],[dir=rtl] .ltr{direction:ltr;text-align:right}
+/* in right-to-left pages, things parked off-screen to the left (skip link, closed drawer) must not widen the page */
+[dir=rtl] .skip{left:auto;right:-999px}
+[dir=rtl] .skip:focus{right:8px}
+[dir=rtl] .drawer .panel{left:auto;right:0}
+[dir=rtl] .drawer .panel{transform:translateX(100%)}
+[dir=rtl] .drawer.open .panel{transform:none}
+/* footer columns never wider than the screen */
+@media (max-width:1080px){.ftr .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ftr .cols>:first-child{grid-column:1/-1}}
+.ftr a{overflow-wrap:anywhere}
+/* long words (German, Dutch, Polish…) wrap instead of widening the page */
+h1,h2,h3,h4,.range,.card h3,.tag,.btn{overflow-wrap:break-word;hyphens:auto}
+.ranges>*,.grid>*,.pd4>*,.gal>*{min-width:0}
+@media (max-width:760px){.ranges,.cats3{grid-template-columns:minmax(0,1fr)}.pd4{grid-template-columns:minmax(0,1fr)}.gal{grid-template-columns:minmax(0,1fr)}}
+.mini{max-width:100%}.mini td,.mini th{overflow-wrap:anywhere;hyphens:auto}
+.specs{max-width:100%;table-layout:fixed;width:100%}.specs td,.specs th{overflow-wrap:anywhere;hyphens:auto}
+.crumbs{overflow-wrap:anywhere}
