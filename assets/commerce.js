@@ -1,0 +1,289 @@
+/* Mehras Sports: local currency, shipping estimates, cart and PayPal checkout. */
+(function () {
+  var D = window.MEHRAS; if (!D) return;
+  var root = document.documentElement.getAttribute('data-root') || '';
+  var CART = 'mehras-cart', LOC = 'mehras-loc';
+  function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ---------- location and currency ---------- */
+  function detectCountry() {
+    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+    if (D.tz[tz]) return D.tz[tz];
+    var lang = (navigator.language || '').split('-')[1];
+    return lang && D.cur[lang.toUpperCase()] ? lang.toUpperCase() : 'US';
+  }
+  var loc = store(LOC) || {};
+  if (!loc.country) loc.country = detectCountry();
+  function curFor(c) { var x = D.cur[c] || 'USD'; return D.rates[x] ? x : 'USD'; }
+  if (!loc.currency || !D.rates[loc.currency]) loc.currency = curFor(loc.country);
+  var names; try { names = new Intl.DisplayNames([navigator.language || 'en'], { type: 'region' }); } catch (e) { names = null; }
+  function cname(c) { try { return names ? names.of(c) : c; } catch (e) { return c; } }
+  function rate(cur) { return D.rates[cur] || 1; }
+  function dec(cur) { return ['JPY', 'HUF', 'KRW', 'CLP', 'ISK', 'TWD', 'VND', 'IDR', 'PKR'].indexOf(cur) >= 0 ? 0 : 2; }
+  function conv(usd, cur) { var d = dec(cur), f = Math.pow(10, d); return Math.round(usd * rate(cur) * f) / f; }
+  function fmt(usd, cur) {
+    cur = cur || loc.currency; var v = conv(usd, cur);
+    try { return new Intl.NumberFormat(navigator.language || 'en', { style: 'currency', currency: cur, minimumFractionDigits: dec(cur), maximumFractionDigits: dec(cur) }).format(v); }
+    catch (e) { return cur + ' ' + v.toFixed(dec(cur)); }
+  }
+  function chargeCur() { return D.paypal.indexOf(loc.currency) >= 0 ? loc.currency : 'USD'; }
+  function saveLoc() { store(LOC, loc); paint(); }
+
+  /* ---------- prices ---------- */
+  function tierRate(q) { var r = 0; D.tiers.forEach(function (t) { if (q >= t[0]) r = t[1]; }); return r; }
+  function basePrice(cat, mat) { var m = D.materialPrices[cat]; return (m && mat && m[mat]) || D.prices[cat] || 0; }
+  function unitPrice(cat, mat, q) { return Math.round(basePrice(cat, mat) * (1 - tierRate(q)) * 100) / 100; }
+
+  /* ---------- shipping (DHL Express public rates from Pakistan) ---------- */
+  function dhl(kg, zone) {
+    var w = D.dhl.w, r = D.dhl.z[zone]; if (!r) return null;
+    kg = Math.max(0.5, Math.ceil(kg * 2) / 2);
+    var usd;
+    if (kg <= 30) {
+      for (var i = 0; i < w.length; i++) {
+        if (kg <= w[i]) { usd = i === 0 ? r[0] : r[i - 1] + (r[i] - r[i - 1]) * (kg - w[i - 1]) / (w[i] - w[i - 1]); break; }
+      }
+    } else {
+      var extra = Math.ceil(kg - 30);
+      usd = r[6] + extra * (kg > 70 ? D.dhl.over70[zone] : D.dhl.over30[zone]);
+    }
+    return Math.round(usd * 100) / 100;
+  }
+  function zoneOf(c) { return c === 'PK' ? 0 : (D.zone[c] || 10); }
+  function shipFor(kg, c) { if (c === 'PK') return null; return dhl(kg, zoneOf(c)); }
+  function arrival(extra) {
+    extra = extra || 0;
+    function add(n) { var d = new Date(), k = 0; while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) k++; } return d; }
+    var o = { month: 'short', day: 'numeric' };
+    return add(8 + extra).toLocaleDateString(navigator.language || 'en', o) + ' – ' + add(14 + extra).toLocaleDateString(navigator.language || 'en', o);
+  }
+
+  /* ---------- cart ---------- */
+  function cart() { return store(CART) || []; }
+  function setCart(l) { store(CART, l); count(); }
+  function count() { var n = cart().reduce(function (s, i) { return s + (+i.qty || 1); }, 0); document.querySelectorAll('[data-qcount]').forEach(function (e) { e.textContent = n; }); }
+  function addItem(it) {
+    var l = cart(), key = [it.slug, it.material || '', it.size || '', it.colour || '', it.custom || ''].join('|');
+    var f = l.find(function (x) { return [x.slug, x.material || '', x.size || '', x.colour || '', x.custom || ''].join('|') === key; });
+    if (f) { f.qty = (+f.qty || 0) + (+it.qty || 1); if (it.note) f.note = it.note; } else { it.qty = +it.qty || 1; l.push(it); }
+    setCart(l);
+  }
+  function toast(html) {
+    var t = document.querySelector('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.innerHTML = html; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 3500);
+  }
+  function bindAdd() {
+    document.querySelectorAll('[data-add]:not([data-bound])').forEach(function (b) {
+      b.setAttribute('data-bound', '');
+      b.addEventListener('click', function () {
+        var d = b.dataset, mats = D.materialPrices[d.cat];
+        addItem({ slug: d.slug, name: d.name, code: d.code, img: d.img, cat: d.cat, material: mats ? Object.keys(mats).sort(function (a, c) { return mats[a] - mats[c]; })[0] : '', qty: 1 });
+        b.textContent = 'Added'; toast('Added to your cart. <a href="' + root + 'cart.html">Go to cart</a>');
+      });
+    });
+  }
+
+  /* ---------- painting prices everywhere ---------- */
+  function paint() {
+    document.querySelectorAll('[data-country-name]').forEach(function (e) { e.textContent = cname(loc.country); });
+    document.querySelectorAll('[data-usd]').forEach(function (e) { e.textContent = fmt(+e.dataset.usd); });
+    if (pd) paintProduct();
+    if (cl) renderCart();
+  }
+  function fillSelects() {
+    var cs = document.querySelector('[data-country-select]'), cu = document.querySelector('[data-currency-select]');
+    var opts = D.countries.map(function (c) { return [c, cname(c)]; }).sort(function (a, b) { return a[1].localeCompare(b[1]); });
+    var html = opts.map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + '</option>'; }).join('');
+    document.querySelectorAll('[data-country-select],[data-ship-country]').forEach(function (s) { s.innerHTML = html; s.value = loc.country; });
+    if (cu) {
+      var cur = Object.keys(D.rates).filter(function (k) { return k.length === 3; }).sort();
+      cu.innerHTML = cur.map(function (k) { return '<option>' + k + '</option>'; }).join(''); cu.value = loc.currency;
+    }
+  }
+  var dlg = document.getElementById('loc');
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-deliver]') && dlg) { fillSelects(); dlg.showModal(); }
+  });
+  if (dlg) {
+    dlg.querySelector('[data-country-select]').addEventListener('change', function (e) { loc.country = e.target.value; loc.currency = curFor(loc.country); dlg.querySelector('[data-currency-select]').value = loc.currency; });
+    dlg.querySelector('[data-currency-select]').addEventListener('change', function (e) { loc.currency = e.target.value; });
+    dlg.addEventListener('close', saveLoc);
+  }
+
+  /* ---------- product page ---------- */
+  var pdEl = document.getElementById('pdata'), pd = pdEl ? JSON.parse(pdEl.textContent) : null;
+  function qtyNow() { var s = document.querySelector('[data-qty]'); if (!s) return 1; return s.value === 'more' ? Math.max(11, +document.querySelector('[data-qty-more]').value || 11) : +s.value; }
+  function customNow() { var c = document.querySelector('input[name=custom]:checked'); return c ? c.value : ''; }
+  function matNow() { var m = document.querySelector('input[name=material]:checked'); return m ? m.value : ''; }
+  function paintProduct() {
+    var q = qtyNow(), mat = matNow(), u = unitPrice(pd.cat, mat, q), base = basePrice(pd.cat, mat);
+    document.querySelectorAll('[data-price-main],[data-price-box]').forEach(function (e) { e.dataset.usd = u; e.textContent = fmt(u); });
+    document.querySelectorAll('[data-tier]').forEach(function (e) { e.textContent = fmt(Math.round(base * (1 - D.tiers[+e.dataset.tier][1]) * 100) / 100); });
+    document.querySelectorAll('[data-mat-price]').forEach(function (e) { e.textContent = fmt(basePrice(pd.cat, e.dataset.matPrice)); });
+    var ml = document.querySelector('[data-mat-label]'); if (ml) ml.textContent = mat;
+    var unit = document.querySelector('[data-unit]'); if (unit) unit.textContent = q > 1 ? q + ' × ' + fmt(u) + ' = ' + fmt(u * q) + (tierRate(q) ? ' (you save ' + Math.round(tierRate(q) * 100) + '%)' : '') : '';
+    var ship = shipFor(D.weights[pd.cat] * q, loc.country);
+    var txt = ship == null ? 'Delivery in Pakistan: contact us for the price' : fmt(ship) + ' DHL Express shipping to ' + cname(loc.country) + ' (estimate)';
+    document.querySelectorAll('[data-ship-line],[data-ship-line2]').forEach(function (e) { e.textContent = txt; });
+    var cu = customNow(), cn = document.querySelector('[data-custom-note]'); if (cn) cn.hidden = !cu;
+    var nt = document.querySelector('[data-note]'); if (nt) nt.placeholder = cu ? 'Describe your logo, name, colours or placement' : 'Notes for us (optional)';
+    var a = document.querySelector('[data-arrive]'); if (a) a.innerHTML = 'Estimated delivery <b>' + arrival(cu ? 5 : 0) + '</b>';
+  }
+  if (pd) {
+    document.querySelectorAll('.opt input').forEach(function (i) { i.addEventListener('change', function () {
+      var lab = i.closest('fieldset').querySelector('legend b'); if (lab) lab.textContent = i.value; paintProduct(); }); });
+    document.querySelectorAll('input[name=custom]').forEach(function (i) { i.addEventListener('change', paintProduct); });
+    var qs = document.querySelector('[data-qty]'), qm = document.querySelector('[data-qty-more]');
+    qs.addEventListener('change', function () { qm.hidden = qs.value !== 'more'; if (!qm.hidden) qm.focus(); paintProduct(); });
+    qm.addEventListener('input', paintProduct);
+    document.querySelectorAll('[data-buy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var size = document.querySelector('input[name=size]:checked'), col = document.querySelector('input[name=colour]:checked');
+        addItem({ slug: pd.slug, name: pd.name, code: pd.code, img: pd.img, cat: pd.cat, material: matNow(), size: size ? size.value : '', colour: col ? col.value : '', custom: customNow(), qty: qtyNow(), note: document.querySelector('[data-note]').value.trim() });
+        if (b.dataset.buy === 'now') location.href = '../cart.html'; else toast('Added to your cart. <a href="../cart.html">Go to cart</a>');
+      });
+    });
+    // gallery, zoom and full view
+    var main = document.getElementById('mainimg'), thumbs = [].slice.call(document.querySelectorAll('.thumbs button'));
+    var srcs = thumbs.map(function (t) { return t.querySelector('img').getAttribute('src'); }), cur = 0;
+    function show(i) { cur = i; main.src = srcs[i]; thumbs.forEach(function (t, k) { t.setAttribute('aria-current', k === i ? 'true' : 'false'); }); }
+    thumbs.forEach(function (t, i) { t.addEventListener('mouseenter', function () { show(i); }); t.addEventListener('click', function () { show(i); }); });
+    var stage = document.querySelector('.stage'), lens = stage.querySelector('.lens'), pane = document.querySelector('.zpane');
+    if (window.matchMedia('(hover:hover) and (min-width:1100px)').matches) {
+      stage.addEventListener('mousemove', function (e) {
+        var r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        lens.hidden = false; pane.hidden = false;
+        var lw = r.width * 0.4; lens.style.width = lens.style.height = lw + 'px';
+        lens.style.left = Math.min(r.width - lw, Math.max(0, x * r.width - lw / 2)) + 'px';
+        lens.style.top = Math.min(r.height - lw, Math.max(0, y * r.height - lw / 2)) + 'px';
+        pane.style.backgroundImage = 'url(' + main.src + ')';
+        pane.style.backgroundPosition = (x * 100) + '% ' + (y * 100) + '%';
+      });
+      stage.addEventListener('mouseleave', function () { lens.hidden = true; pane.hidden = true; });
+    }
+    var lb = document.getElementById('lightbox'), lbi = lb.querySelector('[data-lb-img]');
+    function openLb(i) { lbi.src = srcs[i]; lb.showModal(); }
+    document.querySelector('.fullview').addEventListener('click', function () { openLb(cur); });
+    stage.addEventListener('click', function () { openLb(cur); });
+    lb.querySelectorAll('[data-lb]').forEach(function (b) { b.addEventListener('click', function () { lbi.src = srcs[+b.dataset.lb]; }); });
+    // frequently bought together
+    var fbt = document.querySelector('.fbt');
+    function fbtTotal() { var s = 0; fbt.querySelectorAll('[data-fbt]:checked').forEach(function (c) { s += +c.dataset.price; }); fbt.querySelector('[data-fbt-total]').textContent = fmt(s); }
+    if (fbt) {
+      fbt.addEventListener('change', fbtTotal); fbtTotal();
+      fbt.querySelector('[data-fbt-add]').addEventListener('click', function () {
+        fbt.querySelectorAll('[data-fbt]:checked').forEach(function (c) {
+          var d = c.dataset, mats = D.materialPrices[d.cat];
+          addItem({ slug: d.slug, name: d.name, code: d.code, img: d.img, cat: d.cat, material: mats ? Object.keys(mats).sort(function (a, b) { return mats[a] - mats[b]; })[0] : '', qty: 1 });
+        });
+        toast('Added to your cart. <a href="../cart.html">Go to cart</a>');
+      });
+    }
+  }
+
+  /* ---------- carousels with page counter ---------- */
+  document.querySelectorAll('.carousel').forEach(function (c) {
+    var row = c.querySelector('.row'), pg = c.querySelector('[data-pg]');
+    function upd() { var pages = Math.max(1, Math.ceil(row.scrollWidth / row.clientWidth)); var p = Math.min(pages, Math.round(row.scrollLeft / row.clientWidth) + 1); if (pg) pg.textContent = 'Page ' + p + ' of ' + pages; }
+    c.querySelector('.prev').addEventListener('click', function () { row.scrollBy({ left: -row.clientWidth, behavior: 'smooth' }); });
+    c.querySelector('.next').addEventListener('click', function () { row.scrollBy({ left: row.clientWidth, behavior: 'smooth' }); });
+    row.addEventListener('scroll', function () { clearTimeout(row._t); row._t = setTimeout(upd, 80); }); upd();
+  });
+
+  /* ---------- cart page ---------- */
+  var cl = document.getElementById('cartlist');
+  function totals() {
+    var l = cart(), items = 0, kg = 0;
+    l.forEach(function (i) { items += unitPrice(i.cat, i.material, +i.qty) * i.qty; kg += (D.weights[i.cat] || 0.5) * i.qty; });
+    var method = (document.querySelector('input[name=ship]:checked') || {}).value || 'dhl';
+    var ship = method === 'dhl' ? shipFor(kg, loc.country) : 0;
+    return { items: Math.round(items * 100) / 100, kg: kg, ship: ship, method: method };
+  }
+  function renderCart() {
+    var l = cart();
+    if (!l.length) {
+      cl.innerHTML = '<div class="empty"><h2>Your cart is empty</h2><p>Browse the range and press <b>Add to cart</b>. Prices drop from 11 pieces.</p><a class="btn" href="' + root + 'index.html#ranges">Browse the range</a></div>';
+    } else {
+      cl.innerHTML = l.map(function (i, k) {
+        var u = unitPrice(i.cat, i.material, +i.qty), opts = [i.material, i.size, i.colour, i.custom ? 'Custom logo, name or colours' : ''].filter(Boolean).join(' · ');
+        return '<div class="citem"><img src="' + root + esc(i.img) + '" alt="" width="110" height="110"><div><a href="' + root + 'products/' + esc(i.slug) + '.html"><b>' + esc(i.name) + '</b></a>' +
+          (opts ? '<p class="note">' + esc(opts) + '</p>' : '') + (i.note ? '<p class="note">' + esc(i.note) + '</p>' : '') +
+          '<p class="note">' + fmt(u) + ' each' + (tierRate(+i.qty) ? ' (' + Math.round(tierRate(+i.qty) * 100) + '% off for ' + i.qty + '+)' : '') + '</p>' +
+          '<div class="crow"><label>Qty <input type="number" min="1" value="' + (+i.qty) + '" data-k="' + k + '"></label><button type="button" class="link" data-rm="' + k + '">Delete</button></div></div><b class="lt">' + fmt(u * i.qty) + '</b></div>';
+      }).join('');
+    }
+    var t = totals(), sc = document.querySelector('[data-ship-cost]'), sn = document.querySelector('[data-ship-note]');
+    if (sc) sc.textContent = t.ship == null && loc.country === 'PK' ? '' : fmt(shipFor(t.kg, loc.country) || 0);
+    if (sn) sn.textContent = loc.country === 'PK' ? 'For delivery in Pakistan, choose "Agree shipping with us".' : 'Estimate for ' + t.kg.toFixed(1) + ' kg to ' + cname(loc.country) + ', DHL public rates incl. surcharges. Import duties are paid by the receiver.';
+    if (loc.country === 'PK') { var c2 = document.querySelector('input[name=ship][value=contact]'); if (c2) c2.checked = true; t = totals(); }
+    document.querySelector('[data-sum-items]').textContent = fmt(t.items);
+    document.querySelector('[data-sum-ship]').textContent = t.method === 'contact' ? 'Agreed later' : fmt(t.ship || 0);
+    document.querySelector('[data-sum-total]').textContent = fmt(t.items + (t.method === 'dhl' ? (t.ship || 0) : 0));
+    var cc = chargeCur(), note = document.querySelector('[data-charge-note]');
+    note.textContent = cc !== loc.currency ? 'You pay in ' + cc + ' (' + fmt(t.items + (t.method === 'dhl' ? t.ship || 0 : 0), cc) + '). Prices in ' + loc.currency + ' are approximate.' : '';
+    renderButtons();
+  }
+  var sdkFor = null, sdkLoading = null, btnKey = '';
+  function loadSdk(cur) {
+    if (sdkFor === cur && window.paypal) return Promise.resolve();
+    if (sdkLoading && sdkFor === cur) return sdkLoading;
+    document.querySelectorAll('script[data-pp]').forEach(function (s) { s.remove(); }); delete window.paypal; sdkFor = cur;
+    sdkLoading = new Promise(function (ok, bad) {
+      var s = document.createElement('script'); s.dataset.pp = '1';
+      s.src = 'https://www.paypal.com/sdk/js?client-id=' + D.clientId + '&currency=' + cur + '&intent=capture&components=buttons&enable-funding=card&disable-funding=paylater,venmo';
+      s.onload = ok; s.onerror = bad; document.head.appendChild(s);
+    });
+    return sdkLoading;
+  }
+  function orderBody() {
+    var cc = chargeCur(), t = totals(), l = cart(), items = [], sum = 0;
+    l.forEach(function (i) {
+      var u = conv(unitPrice(i.cat, i.material, +i.qty), cc); sum += u * i.qty;
+      items.push({ name: (i.name + (i.material ? ', ' + i.material : '') + (i.size ? ', ' + i.size : '')).slice(0, 127), sku: (i.code || i.slug).slice(0, 127),
+        description: [i.custom ? 'Custom (logo/name/colours)' : '', i.colour, i.note].filter(Boolean).join('; ').slice(0, 127) || undefined, quantity: String(i.qty), category: 'PHYSICAL_GOODS',
+        unit_amount: { currency_code: cc, value: u.toFixed(dec(cc)) } });
+    });
+    var ship = t.method === 'dhl' ? conv(t.ship || 0, cc) : 0, d = dec(cc);
+    sum = Math.round(sum * Math.pow(10, d)) / Math.pow(10, d);
+    return { intent: 'CAPTURE', purchase_units: [{ description: 'Mehras Sports order' + (t.method === 'contact' ? ' (shipping to be agreed)' : ''), soft_descriptor: 'MEHRAS SPORTS',
+      amount: { currency_code: cc, value: (sum + ship).toFixed(d), breakdown: { item_total: { currency_code: cc, value: sum.toFixed(d) }, shipping: { currency_code: cc, value: ship.toFixed(d) } } }, items: items }],
+      application_context: { brand_name: 'Mehras Sports', shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW' } };
+  }
+  function renderButtons() {
+    var l = cart(), msg = document.querySelector('[data-pay-msg]'), a = document.getElementById('paypal-paypal'), b = document.getElementById('paypal-card');
+    if (!l.length) { a.innerHTML = b.innerHTML = ''; btnKey = ''; return; }
+    var key = chargeCur(); if (key === btnKey && a.children.length) return; btnKey = key;
+    a.innerHTML = b.innerHTML = '';
+    loadSdk(key).then(function () {
+      [['PAYPAL', a], ['CARD', b]].forEach(function (f) {
+        var btn = paypal.Buttons({
+          fundingSource: paypal.FUNDING[f[0]], style: { layout: 'vertical', shape: 'pill', label: f[0] === 'PAYPAL' ? 'pay' : undefined },
+          createOrder: function (data, actions) { return actions.order.create(orderBody()); },
+          onApprove: function (data, actions) {
+            return actions.order.capture().then(function (det) {
+              var id = det.id, l2 = cart();
+              setCart([]); renderCart();
+              msg.innerHTML = '<b>Thank you, your payment was received.</b> Order ' + esc(id) + '. PayPal has emailed your receipt. We will confirm your order and dispatch date within one working day. <a href="https://wa.me/923417007400?text=' + encodeURIComponent('Hello Mehras Sports, I just paid for order ' + id + ' (' + l2.map(function (i) { return i.name + ' x ' + i.qty; }).join(', ') + ').') + '">Message us on WhatsApp</a>';
+            });
+          },
+          onError: function () { msg.textContent = 'The payment did not go through. Nothing was charged. Please try again, or send us your cart as a quote.'; }
+        });
+        if (btn.isEligible()) btn.render(f[1]);
+      });
+    }).catch(function () { msg.textContent = 'PayPal could not load. Please check your connection, or send us your cart as a quote.'; });
+  }
+  if (cl) {
+    fillSelects();
+    cl.addEventListener('change', function (e) { var k = e.target.dataset.k; if (k == null) return; var l = cart(); l[k].qty = Math.max(1, +e.target.value || 1); setCart(l); renderCart(); });
+    cl.addEventListener('click', function (e) { var k = e.target.dataset.rm; if (k == null) return; var l = cart(); l.splice(+k, 1); setCart(l); renderCart(); });
+    document.querySelector('[data-ship-country]').addEventListener('change', function (e) { loc.country = e.target.value; loc.currency = curFor(loc.country); saveLoc(); });
+    document.querySelectorAll('input[name=ship]').forEach(function (r) { r.addEventListener('change', renderCart); });
+    // the quote form sends the cart too
+    window.MEHRAS_CART_TEXT = function () { return cart().map(function (i) { return '- ' + i.name + (i.code ? ' (' + i.code + ')' : '') + ' x ' + i.qty + [i.material, i.size, i.colour, i.custom ? 'custom logo/name/colours' : '', i.note].filter(Boolean).map(function (x) { return ', ' + x; }).join(''); }).join('\n'); };
+  }
+
+  bindAdd(); document.addEventListener('cards-ready', function () { bindAdd(); paint(); });
+  count(); paint();
+})();
