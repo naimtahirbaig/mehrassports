@@ -191,7 +191,7 @@
       function img(u) { return new Promise(function (ok, bad) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = bad; i.src = u; }); }
       function pixels(i) { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; var x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height); }
       function load() {
-        return prep || (prep = Promise.all([img(orig), img(root + 'images/p/' + pd.slug + '-cmap.webp')]).then(function (r) { return { src: pixels(r[0]), map: pixels(r[1]) }; }));
+        return prep || (prep = Promise.all([img(orig), img(root + 'images/p/' + pd.slug + '-cmap.webp' + (window.MEHRAS_IV && MEHRAS_IV[pd.slug] ? '?v=' + MEHRAS_IV[pd.slug] : ''))]).then(function (r) { return { src: pixels(r[0]), map: pixels(r[1]) }; }));
       }
       function paintColour(name) {
         if (done[name]) return Promise.resolve(done[name]);
@@ -272,7 +272,7 @@
     } else {
       cl.innerHTML = l.map(function (i, k) {
         var u = unitPrice(i.cat, i.material, +i.qty), opts = [i.material, i.size, i.colour, i.custom ? 'Custom logo, name or colours' : ''].filter(Boolean).join(' · ');
-        return '<div class="citem"><img src="' + root + esc(i.img) + '" alt="" width="110" height="110"><div><a href="' + root + 'products/' + esc(i.slug) + '"><b>' + esc(i.name) + '</b></a>' +
+        return '<div class="citem"><img src="' + root + esc(i.img) + (window.MEHRAS_IV && MEHRAS_IV[i.slug] ? '?v=' + MEHRAS_IV[i.slug] : '') + '" alt="" width="110" height="110"><div><a href="' + root + 'products/' + esc(i.slug) + '"><b>' + esc(i.name) + '</b></a>' +
           (opts ? '<p class="note">' + esc(opts) + '</p>' : '') + (i.note ? '<p class="note">' + esc(i.note) + '</p>' : '') +
           '<p class="note">' + fmt(u) + ' each' + (tierRate(+i.qty) ? ' (' + Math.round(tierRate(+i.qty) * 100) + '% off for ' + i.qty + '+)' : '') + '</p>' +
           '<div class="crow"><label>Qty <input type="number" min="1" value="' + (+i.qty) + '" data-k="' + k + '"></label><button type="button" class="link" data-rm="' + k + '">Delete</button></div></div><b class="lt">' + fmt(u * i.qty) + '</b></div>';
