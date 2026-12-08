@@ -1,0 +1,16 @@
+{
+  "name": "Mehras Sports Enterprises",
+  "short_name": "Mehras Sports",
+  "description": "Boxing, MMA and martial arts equipment and sportswear made in Sialkot, Pakistan.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#1a1a1a",
+  "icons": [
+    {"src": "/images/icons/favicon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/images/icons/favicon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/images/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "/images/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /cart
+Disallow: /*/cart
+Disallow: /checkout
+Disallow: /*/checkout
 
 Sitemap: https://mehrassports.com/sitemap.xml
